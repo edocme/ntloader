@@ -16,7 +16,7 @@ jobs:
       run: |
         make -C docs
     - name: Create PDF
-      uses: BaileyJM02/markdown-to-pdf@v1
+      uses: BaileyJM02/markdown-to-pdf@v2
       with:
         input_path: docs/README.md
         output_dir: build
