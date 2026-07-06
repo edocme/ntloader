@@ -176,6 +176,52 @@ void process_cmdline (char *cmdline)
             convert_path (args.filepath, 1);
             args.boottype = NTBOOT_RAM;
         }
+        else if (strcmp (key, "bcd") == 0)
+        {
+            if (! value || ! value[0])
+                die ("Argument \"%s\" needs a value\n", "bcd");
+            snprintf (args.bcd_name, 64, "%s", value);
+            args.boottype = NTBOOT_BCD;
+            /* Classify BCD source by path prefix */
+            if (value[0] == '(' &&
+                (value[1] == 'm' || value[1] == 'M') &&
+                (value[2] == 'e' || value[2] == 'E') &&
+                (value[3] == 'm' || value[3] == 'M') &&
+                value[4] == '/' && value[5] == '\0')
+            {
+                /* (mem) alone — treat as initrd-only bare name */
+                args.bcd_name[0] = '\0';
+                args.bcd_source = 1;
+            }
+            else if (value[0] == '(' && value[1] == 'm' &&
+                     value[2] == 'e' && value[3] == 'm' &&
+                     value[4] == '/' )
+            {
+                /* (mem)/path — strip prefix, initrd only */
+                memcpy (args.bcd_name, value + 5, strlen (value + 5) + 1);
+                args.bcd_source = 1;
+            }
+            else if (value[0] == '(' && value[1] == 'h' &&
+                     value[2] == 'd')
+            {
+                /* (hdX,gptY)/path — disk partition */
+                args.bcd_source = 3;
+            }
+            else if (value[0] == '$' &&
+                     (value[1] == 'r' || value[1] == 'R') &&
+                     (value[2] == 'o' || value[2] == 'O') &&
+                     (value[3] == 'o' || value[3] == 'O') &&
+                     (value[4] == 't' || value[4] == 'T'))
+            {
+                /* $root/xxx — expand root device prefix, ESP */
+                args.bcd_source = 2;
+            }
+            else
+            {
+                /* /xxx or xxx — uuid device → root → ESP */
+                args.bcd_source = 2;
+            }
+        }
         else if (strcmp (key, "file") == 0)
         {
             if (! value || ! value[0])

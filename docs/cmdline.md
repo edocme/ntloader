@@ -11,6 +11,24 @@ uuid=XXXXXXXX
 ```
 The filesystem UUID of the partition where the WIM/VHD is located.  
 
+### bcd
+```
+bcd=BCD
+bcd=(mem)/BCD
+bcd=/BCD
+```
+Use a custom BCD file instead of the built-in one.  
+The value determines where to search for the BCD file:
+
+- `bcd=BCD` or `bcd=/BCD` — Search initrd.cpio first, then ESP (EFI mode only).  
+  If `uuid` is provided, the uuid-matched partition device is tried first.  
+- `bcd=(mem)/BCD` — Search only in the initrd.cpio memory.  
+- `bcd=(hd0,gpt1)/BCD` — Reserved for disk partition access (not yet supported, prints warning and falls back to built-in BCD).  
+
+When using a custom BCD, the `wim`/`vhd`/`file`/`ram` parameters are not required since the BCD already contains the boot configuration.  
+Device path patching is skipped; only BootMgr timeout and Options settings are applied.  
+If the custom BCD is not found at any source, a warning is printed and the built-in BCD is used as fallback.
+
 ### initrd
 ```
 initrd=/path/to/initrd.cpio

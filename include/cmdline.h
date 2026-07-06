@@ -28,6 +28,7 @@
 #define NTBOOT_WOS 0x02
 #define NTBOOT_REC 0x03
 #define NTBOOT_RAM 0x04
+#define NTBOOT_BCD 0x05
 #if 0
 #define NTBOOT_APP 0x05
 #define NTBOOT_MEM 0x06
@@ -70,6 +71,8 @@ struct nt_args
     uint8_t diskid[16];
     uint8_t partmap;
     char filepath[MAX_PATH + 1];
+    char bcd_name[64];
+    uint8_t bcd_source;     /* 0=none, 1=initrd, 2=esp, 3=disk */
 
     char initrd_path[MAX_PATH + 1];
     void *bcd;

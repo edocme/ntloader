@@ -29,6 +29,7 @@
 #include "bcd.h"
 #include "cmdline.h"
 #include "efi.h"
+#include "efifile.h"
 
 #ifdef __x86_64__
 extern unsigned char
@@ -100,7 +101,56 @@ static int add_file (const char *name, void *data, size_t len)
         nt_cmdline->bootmgr = data;
     }
 
+    /* Check for custom BCD file in initrd */
+    if (nt_cmdline->bcd_name[0] &&
+        strcasecmp (name, nt_cmdline->bcd_name) == 0)
+    {
+        DBG ("...found custom BCD in initrd: %s (size %zu)\n", name, len);
+        nt_cmdline->bcd = data;
+        nt_cmdline->bcd_length = len;
+    }
+
     return 0;
+}
+
+/**
+ * Load BCD from ESP via EFI Simple File System Protocol
+ *
+ * @ret rc		0 on success
+ */
+static int load_bcd_from_esp (void)
+{
+    void *data;
+    UINTN len;
+
+    if (!efi_systab)
+        return -1;
+
+    DBG ("...trying to load BCD '%s' from ESP\n", nt_cmdline->bcd_name);
+    if (efi_load_sfs_file (efi_image_handle, nt_cmdline->bcd_name,
+                           &data, &len) != 0)
+    {
+        DBG ("...BCD '%s' not found on ESP\n", nt_cmdline->bcd_name);
+        return -1;
+    }
+
+    /* Add to vdisk so bootmgr can see it */
+    vdisk_add_file ("BCD", data, len, read_mem_file);
+    nt_cmdline->bcd = data;
+    nt_cmdline->bcd_length = len;
+    DBG ("...loaded custom BCD from ESP: %llu bytes\n", (unsigned long long) len);
+    return 0;
+}
+
+/**
+ * Load default built-in BCD
+ */
+static void load_default_bcd (void)
+{
+    nt_cmdline->bcd_length = BCD_LEN;
+    nt_cmdline->bcd = BCD_RAW;
+    DBG ("...load built-in BCD @%p [%x]\n", BCD_RAW, BCD_LEN);
+    vdisk_add_file ("BCD", BCD_RAW, BCD_LEN, read_mem_file);
 }
 
 /**
@@ -111,15 +161,56 @@ static int add_file (const char *name, void *data, size_t len)
  */
 void extract_initrd (void *ptr, size_t len)
 {
-    nt_cmdline->bcd_length = BCD_LEN;
-    nt_cmdline->bcd = BCD_RAW;
-    DBG ("...load BCD @%p %c%c%c%c [%x]\n", BCD_RAW,
-            BCD_RAW[0], BCD_RAW[1], BCD_RAW[2], BCD_RAW[3], BCD_LEN);
-    vdisk_add_file ("BCD", BCD_RAW, BCD_LEN, read_mem_file);
+    if (nt_cmdline->bcd_name[0])
+    {
+        DBG ("...custom BCD mode: source=%d path='%s'\n",
+             nt_cmdline->bcd_source, nt_cmdline->bcd_name);
 
-    if (cpio_extract (ptr, len, add_file) != 0)
-        die ("FATAL: could not extract initrd files\n");
+        nt_cmdline->bcd = NULL;
+        nt_cmdline->bcd_length = 0;
 
+        /* Source 3: disk partition (hdX,gptY)/ — not yet supported */
+        if (nt_cmdline->bcd_source == 3)
+        {
+            die ("BCD '%s' on disk partition is not supported yet\n",
+                 nt_cmdline->bcd_name);
+        }
+
+        /* Extract initrd files first (search in initrd) */
+        if (cpio_extract (ptr, len, add_file) != 0)
+            die ("FATAL: could not extract initrd files\n");
+
+        /* Source 1 (mem): only search initrd, no fallback to ESP */
+        if (nt_cmdline->bcd_source == 1)
+        {
+            if (!nt_cmdline->bcd)
+            {
+                die ("BCD '%s' not found in initrd\n",
+                     nt_cmdline->bcd_name);
+            }
+            goto done;
+        }
+
+        /* Source 2 (/path or $root/path): uuid device → root → ESP */
+        if (!nt_cmdline->bcd)
+        {
+            DBG ("...BCD not found in initrd, trying ESP\n");
+            if (load_bcd_from_esp () != 0)
+            {
+                die ("BCD '%s' not found in initrd or ESP\n",
+                     nt_cmdline->bcd_name);
+            }
+        }
+    }
+    else
+    {
+        /* No bcd= parameter: load built-in BCD and extract initrd */
+        load_default_bcd ();
+        if (cpio_extract (ptr, len, add_file) != 0)
+            die ("FATAL: could not extract initrd files\n");
+    }
+
+done:
     if (!nt_cmdline->bootmgr)
         die ("FATAL: no bootmgr\n");
 

@@ -253,8 +253,75 @@ bcd_patch_data (void)
             break;
         case NTBOOT_WIM:
         case NTBOOT_RAM:
+        case NTBOOT_BCD:
         default:
             entry_guid = GUID_WIMB;
+    }
+
+    /* Custom BCD mode: skip device path and boot config patching */
+    if (nt_cmdline->boottype == NTBOOT_BCD)
+    {
+        DBG ("Custom BCD mode: skipping device path patching\n");
+
+        /* Only patch BootMgr timeout and Options settings */
+        bcd_patch_u64 (&hive, objects, GUID_BOOTMGR,
+                       BCDOPT_TIMEOUT, nt_cmdline->timeout);
+
+        bcd_patch_sz (&hive, objects, GUID_OPTN,
+                      BCDOPT_CMDLINE, nt_cmdline->loadopt);
+        bcd_patch_bool (&hive, objects, GUID_OPTN,
+                        BCDOPT_TESTMODE, nt_cmdline->testmode);
+        bcd_patch_bool (&hive, objects, GUID_OPTN,
+                        BCDOPT_DETHAL, nt_cmdline->hal);
+        bcd_patch_bool (&hive, objects, GUID_OPTN,
+                        BCDOPT_WINPE, nt_cmdline->minint);
+        bcd_patch_bool (&hive, objects, GUID_OPTN,
+                        BCDOPT_NOVGA, nt_cmdline->novga);
+        bcd_patch_bool (&hive, objects, GUID_OPTN,
+                        BCDOPT_NOVESA, nt_cmdline->novesa);
+        bcd_patch_bool (&hive, objects, GUID_OPTN,
+                        BCDOPT_ADVOPT, nt_cmdline->advmenu);
+        bcd_patch_bool (&hive, objects, GUID_OPTN,
+                        BCDOPT_OPTEDIT, nt_cmdline->optedit);
+        bcd_patch_bool (&hive, objects, GUID_OPTN,
+                        BCDOPT_TEXT, nt_cmdline->textmode);
+        bcd_patch_u64 (&hive, objects, GUID_OPTN,
+                       BCDOPT_NX, nt_cmdline->nx);
+        bcd_patch_u64 (&hive, objects, GUID_OPTN,
+                       BCDOPT_PAE, nt_cmdline->pae);
+
+        if (nt_cmdline->hires == NTARG_BOOL_NA)
+        {
+            bcd_delete_key (&hive, objects, GUID_OPTN, BCDOPT_HIGHRES);
+            bcd_patch_u64 (&hive, objects, GUID_OPTN,
+                           BCDOPT_GFXMODE, nt_cmdline->gfxmode);
+        }
+        else
+        {
+            bcd_delete_key (&hive, objects, GUID_OPTN, BCDOPT_GFXMODE);
+            bcd_patch_bool (&hive, objects, GUID_OPTN,
+                            BCDOPT_HIGHRES, nt_cmdline->hires);
+        }
+
+        if (nt_cmdline->safemode)
+        {
+            bcd_patch_u64 (&hive, objects, GUID_OPTN,
+                           BCDOPT_SAFEMODE, nt_cmdline->safeboot);
+            bcd_patch_bool (&hive, objects, GUID_OPTN,
+                            BCDOPT_ALTSHELL, nt_cmdline->altshell);
+        }
+        else
+        {
+            bcd_delete_key (&hive, objects, GUID_OPTN, BCDOPT_SAFEMODE);
+            bcd_delete_key (&hive, objects, GUID_OPTN, BCDOPT_ALTSHELL);
+        }
+
+        if (efi_systab)
+            bcd_replace_suffix (L".exe", L".efi");
+        else
+            bcd_replace_suffix (L".efi", L".exe");
+
+        return;
     }
 
     /* Patch Objects->{BootMgr} */

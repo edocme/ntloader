@@ -41,6 +41,18 @@ menuentry "Boot Windows NT6+ on (hdx,y)" {
         initrd16 /path/to/initrd.cpio
    fi;
 }
+
+menuentry "Boot Windows NT6+ (Custom BCD)" {
+    search -s -f /path/to/ntloader
+    probe -s dev_uuid -u $dev
+    if [ "${grub_platform}" = "efi" ]; then
+        linux /path/to/ntloader uuid=${dev_uuid} bcd=BCD
+        initrd /path/to/initrd.cpio
+    else
+        linux16 /path/to/ntloader uuid=${dev_uuid} bcd=BCD
+        initrd16 /path/to/initrd.cpio
+   fi;
+}
 ```
 
 <div style="page-break-after: always;"></div>
@@ -75,6 +87,12 @@ find --set-root /path/to/winpe.wim
 uuid ()
 find --set-root /path/to/ntloader
 kernel /path/to/ntloader uuid=%?_UUID% wim=/path/to/winpe.wim
+initrd /path/to/initrd.cpio
+
+title Boot Windows NT6+ (Custom BCD)
+uuid ()
+find --set-root /path/to/ntloader
+kernel /path/to/ntloader uuid=%?_UUID% bcd=BCD
 initrd /path/to/initrd.cpio
 ```
 

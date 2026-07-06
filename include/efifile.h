@@ -24,5 +24,7 @@
 #include "efi/Guid/FileInfo.h"
 
 extern void efi_extract (EFI_HANDLE handle);
+extern int efi_load_sfs_file (EFI_HANDLE handle, const char *path,
+                              void **data_out, UINTN *len_out);
 
 #endif /* _EFIFILE_H */

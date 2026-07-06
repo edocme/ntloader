@@ -151,6 +151,70 @@ efi_load_lf2_initrd (UINTN *len)
 }
 
 /**
+ * Read a file from ESP partition via EFI Simple File System
+ *
+ * @v handle		Device handle
+ * @v path		File path on ESP
+ * @v data_out		Pointer to receive allocated file data
+ * @v len_out		Pointer to receive file length
+ * @ret rc		0 on success, -1 on failure
+ */
+int efi_load_sfs_file (EFI_HANDLE handle, const char *path,
+                       void **data_out, UINTN *len_out)
+{
+    EFI_BOOT_SERVICES *bs = efi_systab->BootServices;
+    EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *fs;
+    EFI_FILE_PROTOCOL *root;
+    EFI_FILE_PROTOCOL *file;
+    UINT64 size;
+    void *data;
+    EFI_STATUS efirc;
+    wchar_t wpath[MAX_PATH + 1];
+
+    *utf8_to_ucs2 (wpath, MAX_PATH + 1, (uint8_t *) path) = L'\0';
+
+    efirc = bs->OpenProtocol (handle,
+                              &efi_simple_file_system_protocol_guid,
+                              (void *)&fs, efi_image_handle, NULL,
+                              EFI_OPEN_PROTOCOL_GET_PROTOCOL);
+    if (efirc != EFI_SUCCESS)
+        return -1;
+
+    efirc = fs->OpenVolume (fs, &root);
+    bs->CloseProtocol (handle, &efi_simple_file_system_protocol_guid,
+                       efi_image_handle, NULL);
+    if (efirc != EFI_SUCCESS)
+        return -1;
+
+    efirc = root->Open (root, &file, wpath, EFI_FILE_MODE_READ, 0);
+    if (efirc != EFI_SUCCESS)
+    {
+        DBG ("...ESP file not found: %ls\n", wpath);
+        return -1;
+    }
+
+    file->SetPosition (file, 0xFFFFFFFFFFFFFFFF);
+    file->GetPosition (file, &size);
+    file->SetPosition (file, 0);
+    if (!size)
+    {
+        file->Close (file);
+        return -1;
+    }
+
+    DBG ("...reading ESP file %ls size 0x%llx\n", wpath, size);
+    data = efi_allocate_pages (BYTES_TO_PAGES (size), EfiLoaderData);
+    *len_out = size;
+    efirc = file->Read (file, len_out, data);
+    file->Close (file);
+    if (efirc != EFI_SUCCESS)
+        return -1;
+
+    *data_out = data;
+    return 0;
+}
+
+/**
  * Extract files from EFI file system
  *
  * @v handle		Device handle
